@@ -1,42 +1,45 @@
 #!/bin/bash
-# 复现构建：CloudDrive2 1.2.6 (aarch64) + Kwrt luci-app-clouddrive2 => apk(v3) + ipk 一体包
-# 环境：Linux x86_64（Ubuntu 22.04 验证），需要 curl、tar、python3、sudo
+# 复现构建：CloudDrive2 1.2.7-beta (aarch64) + Kwrt luci-app-clouddrive2 => apk(v3) + ipk 一体包
+# 环境：Linux x86_64（Ubuntu 22.04 验证），需要 curl、tar、python3，非 root 时需要 sudo
 set -euo pipefail
+
+if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
 
 W="${W:-$(mktemp -d)}"
 cd "$W"
 PKG=luci-app-clouddrive2
-VER=1.2.6-r1
+# apk 版本号规则不接受 `-beta`，按 Alpine/OpenWrt 约定写成 `_beta`
+VER=1.2.7_beta-r1
 ARCH=aarch64_cortex-a53
-CD2_VER=1.2.6
+CD2_VER=1.2.7-beta
 CD2_URL="https://github.com/cloud-fs/cloud-fs.github.io/releases/download/v${CD2_VER}/clouddrive-2-linux-aarch64-${CD2_VER}.tgz"
 KWRT="https://op.supes.top/packages-25.12/${ARCH}/kiddin9"
 LUCI_IPK="luci-app-clouddrive2_27.334.62055~29dde9e_all.ipk"
 SVC_IPK="clouddrive2_1.1.3-r7_${ARCH}.ipk"
-APKSTATIC_URL="https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/apk-tools-static-3.0.15-r0.apk"
+APKSTATIC_URL="https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/apk-tools-static-3.0.15-r1.apk"
 
-mkdir -p out src tools cd2 luciroot s
+mkdir -p out src tools
 
 # 1) apk-tools-static（含 mkpkg）
 if [ ! -x tools/apk.static ]; then
-  curl -sL -o tools/static.apk "$APKSTATIC_URL"
+  curl -fL --retry 3 -o tools/static.apk "$APKSTATIC_URL"
   tar -xzf tools/static.apk -C tools
   mv tools/sbin/apk.static tools/apk.static
 fi
 APK="$W/tools/apk.static"
 
 # 2) 下载素材
-[ -f src/cd2.tgz ] || curl -sL -o src/cd2.tgz "$CD2_URL"
-[ -f src/luci.ipk ] || curl -sL -o src/luci.ipk "$KWRT/$LUCI_IPK"
-[ -f src/svc.ipk ] || curl -sL -o src/svc.ipk "$KWRT/$SVC_IPK"
+[ -f src/cd2.tgz ] || curl -fL --retry 3 -o src/cd2.tgz "$CD2_URL"
+[ -f src/luci.ipk ] || curl -fL --retry 3 -o src/luci.ipk "$KWRT/$LUCI_IPK"
+[ -f src/svc.ipk ] || curl -fL --retry 3 -o src/svc.ipk "$KWRT/$SVC_IPK"
 
+rm -rf cd2 luciroot s pkgroot script ipkroot
+mkdir -p cd2 luciroot s pkgroot script
 tar -xzf src/cd2.tgz -C cd2
 tar -xzf src/luci.ipk -C luciroot && tar -xzf luciroot/data.tar.gz -C luciroot
 tar -xzf src/svc.ipk -C s && tar -xzf s/data.tar.gz -C s
 
 # 3) 组装根文件系统
-sudo rm -rf pkgroot script ipkroot
-mkdir -p pkgroot script
 install -d -m 755 pkgroot/etc/init.d pkgroot/etc/config \
   pkgroot/usr/share/clouddrive2 pkgroot/usr/libexec \
   pkgroot/usr/lib/lua/luci/i18n pkgroot/usr/share/luci/menu.d \
@@ -122,11 +125,11 @@ EOF
 chmod 755 script/post-install script/post-upgrade script/pre-deinstall
 
 # 4) apk
-sudo chown -R root:root pkgroot script
-sudo "$APK" mkpkg \
+$SUDO chown -R root:root pkgroot script
+$SUDO "$APK" mkpkg \
   --info "name:$PKG" \
   --info "version:$VER" \
-  --info "description:CloudDrive2 1.2.6 all-in-one: core binary, wwwroot, procd service, LuCI app and zh-cn translation" \
+  --info "description:CloudDrive2 1.2.7-beta all-in-one: core binary, wwwroot, procd service, LuCI app and zh-cn translation" \
   --info "arch:$ARCH" \
   --info "license:Proprietary" \
   --info "origin:clouddrive2" \
@@ -138,8 +141,7 @@ sudo "$APK" mkpkg \
   --script "pre-deinstall:$W/script/pre-deinstall" \
   --files "$W/pkgroot" \
   --output "$W/out/${PKG}_${VER}_${ARCH}.apk"
-sudo chown user:user "out/${PKG}_${VER}_${ARCH}.apk" 2>/dev/null || true
-sudo chown -R "$(id -un):$(id -gn)" pkgroot script
+$SUDO chown -R "$(id -un):$(id -gn)" pkgroot script
 
 # 5) ipk
 mkdir -p ipkroot/CONTROL ipkroot/DATA
@@ -158,7 +160,7 @@ Architecture: $ARCH
 Installed-Size: $ISIZE
 Maintainer: StephenChowppp
 URL: https://www.clouddrive2.com/
-Description: CloudDrive2 1.2.6 all-in-one: core binary, wwwroot, procd service, LuCI app and zh-cn translation
+Description: CloudDrive2 1.2.7-beta all-in-one: core binary, wwwroot, procd service, LuCI app and zh-cn translation
 EOF
 cp script/post-install ipkroot/CONTROL/postinst
 cp script/pre-deinstall ipkroot/CONTROL/prerm
