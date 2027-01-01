@@ -9,7 +9,7 @@ W="${W:-$(mktemp -d)}"
 cd "$W"
 PKG=luci-app-clouddrive2
 # apk 版本号规则不接受 `-beta`，按 Alpine/OpenWrt 约定写成 `_beta`
-VER=1.2.7_beta-r1
+VER=1.2.7_beta-r2
 ARCH=aarch64_cortex-a53
 CD2_VER=1.2.7-beta
 CD2_URL="https://github.com/cloud-fs/cloud-fs.github.io/releases/download/v${CD2_VER}/clouddrive-2-linux-aarch64-${CD2_VER}.tgz"
@@ -77,11 +77,10 @@ config clouddrive2 'main'
 	option cache_dir '/tmp/clouddrive2'
 EOF
 
-# sysupgrade 保留清单
+# sysupgrade 保留清单（/usr/share/clouddrive2 约 101MB，随包安装，无需备份）
 cat > pkgroot/lib/upgrade/keep.d/$PKG <<'EOF'
 /etc/config/clouddrive2
 /etc/clouddrive2
-/usr/share/clouddrive2
 EOF
 
 # 权限归一
